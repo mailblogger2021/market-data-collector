@@ -1,0 +1,46 @@
+name: Backfill history (run manually, repeat until "nothing to do")
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "what to backfill"
+        type: choice
+        options: [backfill_eod, backfill_1m, backfill_1h, backfill_fundamentals, backfill_extra, prices, fundamentals]
+        default: backfill_eod
+      minutes:
+        description: "time budget in minutes (max ~340)"
+        required: false
+        default: "330"
+  # schedule:                    # optional: backfill automatically on weekends (uses Actions minutes!)
+  #   - cron: "30 0 * * 6,0"
+permissions:
+  contents: write
+concurrency:
+  group: data
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ${{ vars.RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    env:
+      GH_JOB: ${{ inputs.job || 'backfill_eod' }}
+      JOB_MINUTES: ${{ inputs.minutes || '330' }}
+      PYTHONUNBUFFERED: "1"
+      GITHUB_TOKEN: ${{ github.token }}
+      ANGEL_API_KEY: ${{ secrets.ANGEL_API_KEY }}
+      ANGEL_CLIENT_CODE: ${{ secrets.ANGEL_CLIENT_CODE }}
+      ANGEL_PIN: ${{ secrets.ANGEL_PIN }}
+      ANGEL_TOTP_SECRET: ${{ secrets.ANGEL_TOTP_SECRET }}
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python gh/gh_run.py prepare
+      - run: python gh/gh_run.py run
+      - run: python gh/gh_run.py finish
+        if: always()

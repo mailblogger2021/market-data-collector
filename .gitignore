@@ -1,0 +1,13 @@
+.env
+data/
+logs/
+.venv/
+__pycache__/
+*.tmp
+*.log
+
+.gh/
+*.bak_*
+*.tmp*
+repo_upload.zip
+*.conflict

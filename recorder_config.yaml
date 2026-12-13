@@ -1,0 +1,34 @@
+# ---------------------------------------------------------------------------
+# market_recorder.py - LIVE data during market hours (cannot be downloaded later).
+# Angel WebSocket 2.0: max 1,000 tokens per connection, 3 connections per account.
+# ---------------------------------------------------------------------------
+data_dir: data/live
+
+start_time: "09:08"              # connects at this time (start the task ~09:05)
+stop_time: "15:35"               # set "23:35" if you add MCX below
+mode: snapquote                  # ltp | quote | snapquote (snapquote = OI + best-5 bid/ask depth)
+connections: 3
+max_tokens_per_connection: 1000
+flush_seconds: 60                # write finished 1-minute bars every N seconds
+save_ticks: false                # true = also store every raw tick (several GB per day!)
+watchdog_seconds: 120            # reconnect a connection that got no ticks for this long
+recentre_minutes: 15             # move index-option strike window when the market moves
+chain_snapshot_minutes: 5        # option chain + IV + Greeks snapshot every N minutes
+risk_free_rate: 0.065            # for IV / Greeks (approx. India T-bill yield; adjust)
+
+# Subscription priority (first come first served until the 3,000 token budget is used)
+universe:
+  nse_indices: [Nifty 50, Nifty Bank, Nifty Fin Service, NIFTY MID SELECT, India VIX, Nifty IT,
+                Nifty Auto, Nifty Pharma, Nifty FMCG, Nifty Metal, Nifty Realty, Nifty Energy,
+                Nifty PSU Bank, Nifty Pvt Bank, Nifty Media, Nifty Next 50, Nifty Midcap 100, Nifty 100]
+  bse_indices: [SENSEX, BANKEX]
+  index_futures: {exchanges: [NFO, BFO], months: 2}
+  index_options:
+    - {exchange: NFO, underlyings: [NIFTY, BANKNIFTY], strikes_each_side: 25, expiries: 2}
+    - {exchange: NFO, underlyings: [FINNIFTY, MIDCPNIFTY], strikes_each_side: 15, expiries: 1}
+    - {exchange: BFO, underlyings: [SENSEX], strikes_each_side: 25, expiries: 2}
+    - {exchange: BFO, underlyings: [BANKEX], strikes_each_side: 10, expiries: 1}
+  stock_futures: {months: 1}     # all F&O stocks, near month
+  fno_stock_cash: true           # cash price of every F&O stock
+  stock_options: {strikes_each_side: 2, expiries: 1}
+  mcx_futures: []                # e.g. [CRUDEOIL, NATURALGAS, GOLD, SILVER] (then stop_time "23:35")

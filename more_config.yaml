@@ -1,0 +1,110 @@
+# ---------------------------------------------------------------------------
+# sync_more.py - the previously "pending" datasets. Same command first time and every evening.
+# All URLs editable. Run:  python sync_more.py --probe
+# ---------------------------------------------------------------------------
+data_dir: data/more
+prices_dir: data
+fundamentals_dir: data/fundamentals
+extra_dir: data/extra
+inbox_dir: inbox                     # drop manually downloaded files here (see sub-folders below)
+nse_archive: https://nsearchives.nseindia.com
+
+rates: {nse: 2, bse: 1, default: 2, amfi: 1, nsdl: 0.5, nasa: 0.5, bis: 1, worldbank: 2}
+
+# ----------------------------------------------------------- 1) policy rates (RBI repo, Fed, ...)
+policy_rates:                        # BIS central-bank policy rate database (free, daily, decades of history)
+  url: "https://stats.bis.org/api/v1/data/WS_CBPOL/D.{cc}?format=csv"
+  countries: {IN: rbi_repo_rate, US: us_fed_funds_target, XM: ecb_rate, GB: boe_rate, JP: boj_rate, CN: pboc_rate}
+  refresh_days: 1
+
+# ----------------------------------------------------------- 2) India macro
+india_fred:                          # FRED series for India (OECD / IMF sources). Missing IDs are skipped.
+  refresh_days: 3
+  series:
+    INDPROINDMISMEI: india_industrial_production       # IIP proxy (monthly)
+    TRESEGINM052N: india_fx_reserves_ex_gold            # forex reserves ex gold (monthly, USD mn)
+    INDCPIALLMINMEI: india_cpi                          # CPI (monthly)
+    WPIATT01INM661N: india_wpi                          # wholesale prices (monthly)
+    NAEXKP01INQ189S: india_real_gdp_quarterly
+    XTEXVA01INM667S: india_exports
+    XTIMVA01INM667S: india_imports
+    LRUNTTTTINQ156S: india_unemployment
+world_bank:                          # annual indicators, World Bank API
+  refresh_days: 30
+  country: IND
+  indicators:
+    NY.GDP.MKTP.KD.ZG: gdp_growth_pct
+    FP.CPI.TOTL.ZG: cpi_inflation_pct
+    BN.CAB.XOKA.GD.ZS: current_account_pct_gdp
+    GC.DOD.TOTL.GD.ZS: govt_debt_pct_gdp
+    NE.GDI.TOTL.ZS: investment_pct_gdp
+    BX.KLT.DINV.CD.WD: fdi_inflow_usd
+url_tables: []                       # any extra CSV / Excel / JSON link (e.g. MOSPI or RBI DBIE exports):
+#  - {name: mospi_cpi, url: "https://...", refresh_days: 30}
+
+# ----------------------------------------------------------- 3) mutual funds
+amfi_nav:
+  latest_url: https://www.amfiindia.com/spages/NAVAll.txt
+  history_url: "https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?frmdt={a:%d-%b-%Y}&todt={b:%d-%b-%Y}"
+  history_from: 2018-01-01           # month by month; ~15k schemes per day
+mf_portfolios:                       # monthly holdings: every AMC publishes Excel files.
+  inbox: mf_portfolios               # put files in inbox/mf_portfolios/YYYY-MM/  (any AMC, any layout with an ISIN column)
+  urls: []                           # optional direct links; {d:%Y}{d:%m}{d:%b}{d:%B} = month end date
+#  - {amc: example_amc, url: "https://www.example-amc.com/portfolio/Monthly_Portfolio_{d:%B}_{d:%Y}.xlsx"}
+  months_back: 3
+
+# ----------------------------------------------------------- 4) foreign investors (NSDL)
+nsdl:
+  daily_url: https://www.fpi.nsdl.co.in/web/Reports/Latest.aspx
+  selection_url: https://www.fpi.nsdl.co.in/web/Reports/FPI_Fortnightly_Selection.aspx   # v2.2: list of reports
+  fortnightly_url: "https://www.fpi.nsdl.co.in/web/StaticReports/Fortnightly_Sector_wise_FII_Investment_Data/FIIInvestSector_{d:%b}{d:%d}{d:%Y}.html"
+  fortnightly_from: 2012-01-01
+  stop_after_missing: 6
+
+# ----------------------------------------------------------- 5) monsoon / rainfall
+rainfall:                            # NASA POWER daily precipitation (free, from 1981) at key farm regions
+  url: "https://power.larc.nasa.gov/api/temporal/daily/point?parameters=PRECTOTCORR&community=AG&longitude={lon}&latitude={lat}&start={a:%Y%m%d}&end={b:%Y%m%d}&format=JSON"
+  from: 1981-01-01
+  normal_years: [1991, 2020]         # long-period average used for "% departure"
+  points:
+    punjab_ludhiana: [30.90, 75.85]
+    up_lucknow: [26.85, 80.95]
+    bihar_patna: [25.59, 85.14]
+    wb_kolkata: [22.57, 88.36]
+    mp_bhopal: [23.26, 77.41]
+    rajasthan_jaipur: [26.91, 75.79]
+    gujarat_ahmedabad: [23.02, 72.57]
+    maharashtra_nagpur: [21.15, 79.09]
+    maharashtra_pune: [18.52, 73.86]
+    telangana_hyderabad: [17.39, 78.49]
+    karnataka_bengaluru: [12.97, 77.59]
+    tn_chennai: [13.08, 80.27]
+    kerala_kochi: [9.93, 76.27]
+    odisha_bhubaneswar: [20.30, 85.82]
+    assam_guwahati: [26.14, 91.74]
+
+# ----------------------------------------------------------- 6) F&O SPAN margins
+span:
+  url: "{nse}/archives/nsccl/span/nsccl.{d:%Y%m%d}.s.zip"
+  from: 2020-01-01
+  keep_raw: false                    # raw zip ~ a few MB/day
+  stop_after_missing: 25
+
+# ----------------------------------------------------------- 7) index changes history (before today)
+index_history:
+  inbox: index_press_releases        # put NSE Indices press-release PDFs here (niftyindices.com > Press Releases)
+  urls: []                           # optional direct PDF links
+
+# ----------------------------------------------------------- 8) filings text: transcripts + credit ratings
+filings_text:
+  from: 2022-01-01
+  max_pdfs_per_run: 400              # PDFs downloaded per evening (backfill continues next run)
+  transcript_regex: "transcript|earnings call|conference call|con\\. call|analyst.*meet"
+  rating_regex: "credit rating"
+  investor_ppt_regex: "investor presentation"
+  download: [transcript, rating]     # add investor_ppt to also keep presentation text
+
+# ----------------------------------------------------------- 9) derived
+sentiment: true                      # simple finance word-list score on headlines / announcements
+eps_surprise_proxy: true             # actual EPS vs naive forecast (NOT analyst consensus)
+annual_ratios: true                  # ROE, ROCE, D/E, margins, FCF per company-year from XBRL

@@ -1,0 +1,44 @@
+# --------------------------------------------------------------------------
+# sync_fundamentals.py  (FUNDAMENTALS, NSE, free). Same command first time and every evening.
+# --------------------------------------------------------------------------
+data_dir: data/fundamentals
+
+nse_hosts: [https://www.nseindia.com]
+archive_host: https://nsearchives.nseindia.com
+
+api_per_sec: 1.5                 # keep <= 2 (NSE blocks fast scrapers)
+archive_per_sec: 3
+archive_workers: 3
+
+universe: all                    # all (~2,200) | fno | [RELIANCE, TCS]
+fno_first: true
+
+events:                          # date-range datasets (all companies)
+  integrated_filings: {from: 2025-01-01, enabled: true}   # results from Mar-2025 (+ XBRL)
+  corporate_actions:  {from: 2005-01-01, enabled: true}
+  board_meetings:     {from: 2010-01-01, enabled: true}
+  insider_trading:    {from: 2015-01-01, enabled: true}
+  announcements:      {from: 2018-01-01, enabled: true}
+  bulk_deals:         {from: 2015-01-01, enabled: true}
+  block_deals:        {from: 2015-01-01, enabled: true}
+overlap_days: 10
+
+per_symbol:                      # refresh_days: null = once only
+  company_info:       {enabled: true, refresh_days: 7}
+  results_legacy_q:   {enabled: true, refresh_days: null}
+  results_legacy_a:   {enabled: true, refresh_days: null}
+  results_legacy_h:   {enabled: true, refresh_days: null}
+  results_comparison: {enabled: true, refresh_days: 30}
+  shareholding:       {enabled: true, refresh_days: 30}
+  annual_reports:     {enabled: true, refresh_days: 90}
+
+xbrl:
+  results: true
+  shareholding: true             # category-wise holding (MF, FII, insurance...) per quarter
+  keep_raw: true
+
+delivery:
+  enabled: true
+  from: 2020-01-01
+
+snapshots: [event_calendar, fii_dii]

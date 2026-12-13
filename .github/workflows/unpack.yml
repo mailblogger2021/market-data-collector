@@ -1,0 +1,22 @@
+# One-time helper when you can't use git: upload repo_upload.zip to the repo root (browser), then run this.
+# (GitHub does not let workflows create workflow files, so .github/workflows/* is uploaded by you separately.)
+name: Unpack repo_upload.zip
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: unzip and commit
+        run: |
+          set -e
+          test -f repo_upload.zip || { echo "::error::upload repo_upload.zip to the repository root first"; exit 1; }
+          unzip -o -q repo_upload.zip -x '.github/*' -d .
+          git rm -q repo_upload.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Unpack code from repo_upload.zip" && git push || echo "nothing to commit"
+          echo "Files now in the repo:"; git ls-files | head -100

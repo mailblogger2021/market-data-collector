@@ -1,0 +1,61 @@
+# Jobs run on GitHub Actions by gh/gh_run.py.
+# minutes = whole time budget of the job (GitHub-hosted runners stop a job at 6 hours).
+# share   = part of the REMAINING time a command gets (a command that finishes early leaves time to the next).
+# Override minutes per workflow with repository variables (PRICES_MINUTES ...) or the "minutes" run input.
+jobs:
+  prices:                       # evening: 1m (NSE chart -> Angel), daily bhavcopy, 1h
+    minutes: 45
+    commands:
+      - {cmd: "sync_open.py", share: 1, config: {file: open_config.yaml, set: {stop_after_errors: 5}}}
+      - {cmd: "sync_all.py --steps eod intraday fno", share: 2}
+      - {cmd: "sync_1h.py", share: 1}
+  fundamentals:                 # fundamentals + extra + more (no derived tables - built on your PC by gh_pull.py --build)
+    minutes: 35
+    commands:
+      - {cmd: "sync_fundamentals.py --only universe events symbols xbrl delivery snapshots", share: 2}
+      - {cmd: "sync_extra.py --only snapshots macro events daily", share: 1}
+      - {cmd: "sync_more.py --only rates macro mf fpi rainfall span filings", share: 1}
+  recorder:                     # live WebSocket recording, split in 2 jobs (6 h job limit)
+    minutes: 215
+    recorder: {am: {start: "09:08", until: "12:10"}, pm: {start: "12:11", until: "15:35"}}
+  backfill_1m:
+    minutes: 330
+    commands:
+      - {cmd: "sync_open.py --only equity index", share: 1, config: {file: open_config.yaml, set: {stop_after_errors: 5}}}
+      - {cmd: "sync_all.py --steps intraday fno", share: 2}
+  backfill_1h:
+    minutes: 330
+    commands:
+      - {cmd: "sync_1h.py", share: 1}
+  backfill_eod:
+    minutes: 330
+    commands:
+      - {cmd: "sync_all.py --steps eod", share: 1}
+  backfill_fundamentals:
+    minutes: 330
+    commands:
+      - {cmd: "sync_fundamentals.py --only universe events symbols xbrl delivery snapshots", share: 1}
+  backfill_extra:
+    minutes: 330
+    commands:
+      - {cmd: "sync_extra.py --only snapshots macro events daily", share: 1}
+      - {cmd: "sync_more.py --only rates macro mf fpi rainfall span filings", share: 1}
+
+# NSE trading holidays (YYYY-MM-DD) - the recorder skips these days. Add each year's list.
+holidays: []
+
+# Files the scripts check by EXISTENCE (one file per day). After upload they are remembered in the manifest and
+# recreated as empty placeholders on the next runner, so nothing is downloaded twice.
+placeholder_prefixes: [eod/, fundamentals/delivery/, extra/daily/, more/span/, more/fpi/fortnightly/]
+recent_days_real: 25          # newer files are NOT placeholdered (scripts read them, e.g. ATM strike selection)
+
+# progress files kept between runs (branch ci-state of this repo)
+state_files: [state.json, h1_state.json, fundamentals/state.json, extra/state.json, more/state.json]
+
+# never uploaded
+exclude: ["*.tmp", "*.tmp_fix", "state.json", "h1_state.json", "*_PENDING.parquet", "instrument_master.parquet",
+          "failed_*.json", "extra/derived/*", "more/derived/*", "fundamentals/derived/*",
+          "more/rainfall/monsoon_season.parquet", "more/rainfall/india_daily_avg.parquet", "coverage_report.csv",
+          "gh_pulled.json", "adhoc/*", "trading_log/*"]
+
+max_archive_mb: 1500          # GitHub release assets must be < 2 GiB each

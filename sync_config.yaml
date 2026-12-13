@@ -1,0 +1,53 @@
+# --------------------------------------------------------------------------
+# sync_all.py  (PRICES). Same command first time and every evening.
+# --------------------------------------------------------------------------
+data_dir: data                   # e.g. D:/market_data
+
+# Angel getCandleData limits (3/sec, 180/min, 5000/hour) - kept a little below
+rate_limit_per_sec: 1          # v2.5 (was 2)
+max_per_minute: 50
+max_per_hour: 2500
+workers: 2
+max_retries: 4
+
+steps: [eod, intraday, fno]
+
+eod:                             # NSE bhavcopy (free): all stocks / all F&O incl. expired / all indices
+  equity_from: 2000-01-03
+  fno_from: 2000-06-12
+  index_from: 2005-01-03         # index file also has P/E, P/B, dividend yield
+  workers_sleep_sec: 0.6
+
+intraday:                        # Angel 1-minute history (~Oct 2016 onwards)
+  equity_universe: fno           # fno (~236) | all (~2,800) | [RELIANCE, TCS]
+  indices: all
+  floor_date: 2015-01-01
+  stop_after_empty_chunks: 3
+
+fno:                             # Angel 1-minute, LIVE contracts only
+  include_futures: true
+  include_options: true
+  daily_only_traded: true        # NFO: daily run only fetches contracts that traded (NSE EOD)
+  max_back_days: 400
+  segments:
+    - exchange: NFO              # NSE index F&O (v2.5)
+      underlyings: [NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50]
+      strikes_each_side: 40
+      expiries: 4
+    - exchange: NFO              # NSE stock F&O - first pass small; widen later (only new contracts are fetched)
+      underlyings: all
+      exclude: [NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50]
+      strikes_each_side: 5
+      expiries: 1
+    - exchange: BFO              # BSE F&O: SENSEX / BANKEX weekly options
+      underlyings: [SENSEX, BANKEX, SENSEX50]
+      strikes_each_side: 40
+      expiries: 4
+    - exchange: MCX              # commodities (futures only)
+      underlyings: [CRUDEOIL, CRUDEOILM, NATURALGAS, GOLD, GOLDM, SILVER, SILVERM, COPPER]
+      futures_only: true
+      expiries: 2
+    - exchange: CDS              # currency futures
+      underlyings: [USDINR, EURINR, GBPINR, JPYINR]
+      futures_only: true
+      expiries: 2

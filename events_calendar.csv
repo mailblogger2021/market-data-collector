@@ -1,0 +1,8 @@
+# Manual event calendar - add one row per event. Lines starting with # are ignored.
+# date: YYYY-MM-DD | time_ist: HH:MM (optional) | country: India / US / Global
+# type: rbi_policy, fed_meeting, union_budget, election_result, cpi_release, gdp_release, opec_meeting,
+#       war_conflict, shipping_disruption, sanctions, sebi_rule, govt_scheme, other
+# importance: high / medium / low | expected / actual: e.g. repo rate values (fill after the event)
+# Example (remove the #):
+# 2027-02-01,11:00,India,union_budget,Union Budget FY2027-28,high,,,manual,
+date,time_ist,country,type,event,importance,expected,actual,source,notes

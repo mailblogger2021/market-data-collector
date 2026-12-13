@@ -1,0 +1,16 @@
+# sync_open.py - 1-minute data from NSE's public charting site BEFORE using Angel.
+parts: [equity, index, fno]
+requests_per_sec: 1            # be polite; NSE may block fast clients
+stop_after_errors: 20          # stop the run after N failed requests in a row
+chunk_days: 30                 # days per request (run --probe: if 60/100 days also return full data, raise this)
+stop_after_empty_chunks: 3     # backfill walks back in time until N empty windows
+angel_history_start: 2016-10-01   # if NSE chart reaches this, Angel backfill is skipped completely
+
+fno:                           # NSE F&O via NSE chart (BSE/MCX/currency stay on Angel)
+  enabled: true
+  index_underlyings: [NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50]
+  index_strikes_each_side: 40
+  index_expiries: 4
+  stock_strikes_each_side: 5
+  stock_expiries: 1
+  all_strikes_without_eod: false   # without an NSE EOD F&O file there is no ATM reference -> futures only

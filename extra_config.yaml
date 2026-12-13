@@ -1,0 +1,163 @@
+# ---------------------------------------------------------------------------
+# sync_extra.py - EVERYTHING ELSE (NSE daily reports, BSE, rules/risk, reference lists,
+# macro, global events/shocks, news headlines, derived tables).
+# Same command first time (backfill) and every evening. URLs are editable here:
+# if NSE/BSE move a file, fix the url below (run --probe to see what works).
+# {d:...} = trading date (Python strftime codes). {nse} = nse_archive.
+# ---------------------------------------------------------------------------
+data_dir: data/extra
+prices_dir: data                     # where sync_all.py stores eod/ (used by derived tables)
+fundamentals_dir: data/fundamentals  # where sync_fundamentals.py stores events/ (corporate actions)
+nse_archive: https://nsearchives.nseindia.com
+
+rates:                               # requests per second per website
+  nse: 2
+  bse: 1
+  gdelt: 0.18                        # GDELT asks for max 1 request / 5 sec
+  default: 2
+
+stop_after_missing: 25               # backfill walks back in time; stops after N missing days in a row
+
+# ----------------------------------------------- 1) DAILY FILES (one file per trading day)
+daily_files:
+  participant_oi:     {url: "{nse}/content/nsccl/fao_participant_oi_{d:%d%m%Y}.csv", from: 2012-01-01, skiprows: 1}
+  participant_vol:    {url: "{nse}/content/nsccl/fao_participant_vol_{d:%d%m%Y}.csv", from: 2012-01-01, skiprows: 1}
+  fii_derivatives:    {url: "{nse}/content/fo/fii_stats_{d:%d-%b-%Y}.xls", from: 2012-01-01, parse: excel}
+  fo_ban_list:        {url: "{nse}/archives/fo/sec_ban/fo_secban_{d:%d%m%Y}.csv", from: 2012-01-01, header: none, skiprows: 1}
+  mwpl_combined_oi:   {url: "{nse}/archives/nsccl/mwpl/combineoi_{d:%d%m%Y}.zip", from: 2015-01-01}
+  price_bands:        {url: "{nse}/content/equities/sec_list_{d:%d%m%Y}.csv", from: 2018-01-01}
+  var_margins:        {url: "{nse}/archives/nsccl/var/C_VAR1_{d:%d%m%Y}_1.DAT", from: 2018-01-01, header: none, skiprows: 1}
+  short_selling:      {url: "{nse}/archives/equities/shortSelling/shortselling_{d:%d%m%Y}.csv", from: 2018-01-01}
+  mtf_positions:      {url: "{nse}/content/equities/mrg_trading_{d:%d%m%y}.zip", from: 2018-01-01}
+  nse_currency_eod:   {url: "{nse}/archives/cd/bhav/BhavCopy_NSE_CD_0_0_0_{d:%Y%m%d}_F_0000.csv.zip", from: 2024-07-08,   # v2.2: several candidates
+                       urls: ["{nse}/archives/cd/bhav/BhavCopy_NSE_CD_0_0_0_{d:%Y%m%d}_F_0000.csv.zip",
+                              "{nse}/content/cd/BhavCopy_NSE_CD_0_0_0_{d:%Y%m%d}_F_0000.csv.zip",
+                              "{nse}/archives/cd/bhav/BhavCopy_NSE_CD_0_0_0_{d:%Y%m%d}_F_0000.csv"]}
+  bse_equity_eod:     {url: "https://www.bseindia.com/download/BhavCopy/Equity/BhavCopy_BSE_CM_0_0_0_{d:%Y%m%d}_F_0000.CSV", from: 2024-07-08, host: bse}
+  bse_fo_eod:         {url: "https://www.bseindia.com/download/Bhavcopy/Derivative/BhavCopy_BSE_FO_0_0_0_{d:%Y%m%d}_F_0000.CSV", from: 2024-07-08, host: bse}
+  # older formats (before the Jul-2024 change) - verify with --probe
+  bse_equity_eod_old: {url: "https://www.bseindia.com/download/BhavCopy/Equity/EQ{d:%d%m%y}_CSV.ZIP", from: 2007-01-01, to: 2024-07-05, host: bse}
+  bse_fo_eod_old:     {url: "https://www.bseindia.com/download/Bhavcopy/Derivative/bhavcopy{d:%d-%m-%y}.zip", from: 2015-01-01, to: 2024-07-05, host: bse}
+  nse_currency_eod_old: {url: "{nse}/archives/cd/bhav/CD_Bhavcopy{d:%d%m%y}.zip", from: 2012-01-01, to: 2024-07-05}
+
+# ----------------------------------------------- 2) SNAPSHOTS (saved once per run, history builds from today)
+snapshots:
+  asm_list:           {api: /api/reportASM}
+  gsm_list:           {api: /api/reportGSM}
+  holidays_trading:   {api: /api/holiday-master, params: {type: trading}}
+  holidays_clearing:  {api: /api/holiday-master, params: {type: clearing}}
+  ipo_current:        {api: /api/ipo-current-issue}
+  ipo_upcoming:       {api: /api/all-upcoming-issues, params: {category: ipo}}
+  ipo_past:           {api: /api/public-past-issues}
+  symbol_changes:     {url: "{nse}/content/equities/symbolchange.csv"}
+  name_changes:       {url: "{nse}/content/equities/namechange.csv"}
+  nse_equity_list:    {url: "{nse}/content/equities/EQUITY_L.csv"}
+  fo_lot_sizes:       {url: "{nse}/content/fo/fo_mktlots.csv"}
+
+index_constituents:                  # saved daily -> derived/index_changes (additions / removals)
+  url: "https://www.niftyindices.com/IndexConstituent/{file}"
+  files: [ind_nifty50list.csv, ind_niftynext50list.csv, ind_nifty100list.csv, ind_nifty200list.csv,
+          ind_nifty500list.csv, ind_niftymidcap150list.csv, ind_niftysmallcap250list.csv,
+          ind_niftybanklist.csv, ind_niftyfinancelist.csv, ind_niftyitlist.csv, ind_niftyautolist.csv,
+          ind_niftypharmalist.csv, ind_niftyfmcglist.csv, ind_niftymetallist.csv, ind_niftyrealtylist.csv,
+          ind_niftyenergylist.csv, ind_niftypsubanklist.csv, ind_niftyprivatebanklist.csv,
+          ind_niftymidcapselect_list.csv]
+
+# ----------------------------------------------- 3) MACRO
+fred:                                # US Federal Reserve database, free, no key. id: name
+  refresh_days: 1
+  series:
+    DFF: us_fed_funds_effective_daily
+    FEDFUNDS: us_fed_funds_monthly
+    DFEDTARU: us_fed_target_upper
+    DGS10: us_10y_yield
+    DGS2: us_2y_yield
+    CPIAUCSL: us_cpi
+    UNRATE: us_unemployment
+    DCOILBRENTEU: brent_spot
+    DCOILWTICO: wti_spot
+    DEXINUS: usd_inr_fed
+    DTWEXBGS: usd_broad_index
+    INDCPIALLMINMEI: india_cpi_oecd
+    IRLTLT01INM156N: india_10y_yield_monthly
+    IRSTCI01INM156N: india_call_money_monthly
+    MKTGDPINA646NWDB: india_gdp_usd_annual
+
+yahoo:                               # daily OHLC from Yahoo Finance chart API. symbol: name
+  from: 2000-01-01
+  symbols:
+    "BZ=F": brent_crude_fut
+    "CL=F": wti_crude_fut
+    "NG=F": natural_gas_fut
+    "GC=F": gold_fut
+    "SI=F": silver_fut
+    "HG=F": copper_fut
+    "INR=X": usd_inr
+    "DX-Y.NYB": dollar_index
+    "^GSPC": sp500
+    "^IXIC": nasdaq
+    "^DJI": dow_jones
+    "^VIX": us_vix
+    "^TNX": us_10y_yield_x10
+    "^N225": nikkei
+    "^HSI": hang_seng
+    "000001.SS": shanghai
+    "^KS11": kospi
+    "^FTSE": ftse100
+    "^GDAXI": dax
+    "^NSEI": nifty50_yahoo
+    "^BSESN": sensex_yahoo
+
+# ----------------------------------------------- 4) GLOBAL EVENTS / SHOCKS
+gdelt:                               # GDELT news-event database (free). Daily article counts + headlines
+  timeline_from: 2017-01-01          # GDELT may only return a limited window; history then builds daily
+  headlines_per_day: 75
+  queries:
+    oil_shipping_shock: '(Hormuz OR "Red Sea" OR "Bab el-Mandeb" OR "Suez Canal" OR tanker) (attack OR blockade OR seized OR closure OR missile)'
+    middle_east_war: '(Iran OR Israel OR Gaza OR Houthi OR Hezbollah) (war OR strike OR missile OR attack)'
+    russia_ukraine: '(Russia OR Ukraine) (war OR offensive OR attack OR sanctions)'
+    india_pakistan_china: '(India) (Pakistan OR China) (border OR clash OR attack OR military)'
+    oil_sanctions_opec: '(OPEC OR "oil sanctions" OR "oil embargo" OR "production cut")'
+    fed_rbi_rates: '("Federal Reserve" OR "RBI" OR "repo rate") (rate OR hike OR cut)'
+    india_policy: '(India) (budget OR "GST" OR "PLI scheme" OR election OR "SEBI")'
+
+portwatch:                           # IMF PortWatch daily ship transits through chokepoints (Hormuz, Suez, ...)
+  refresh_days: 3
+  url: https://services9.arcgis.com/weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query
+  csv_url: "https://hub.arcgis.com/api/v3/datasets/3da2b9ca97684916b75c4013f95d18ab_0/downloads/data?format=csv&spatialRefId=4326"   # v2.2 fallback
+
+rss:                                 # headlines only (title, link, time) - no article text
+  - {name: et_markets, url: "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms"}
+  - {name: et_economy, url: "https://economictimes.indiatimes.com/news/economy/rssfeeds/1373380680.cms"}
+  - {name: moneycontrol_latest, url: "https://www.moneycontrol.com/rss/latestnews.xml", enabled: false}    # 403 bot block
+  - {name: moneycontrol_markets, url: "https://www.moneycontrol.com/rss/marketreports.xml", enabled: false}
+  - {name: pib_releases, url: "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3", enabled: false}  # returned 0 items
+  - {name: pib_via_google_news, url: "https://news.google.com/rss/search?q=site:pib.gov.in&hl=en-IN&gl=IN&ceid=IN:en"}
+  - {name: livemint_markets, url: "https://www.livemint.com/rss/markets"}
+  - {name: business_standard_markets, url: "https://www.business-standard.com/rss/markets-106.rss"}
+  - {name: india_markets_google_news, url: "https://news.google.com/rss/search?q=Sensex+OR+Nifty&hl=en-IN&gl=IN&ceid=IN:en"}
+  - {name: rbi_press, url: "https://www.rbi.org.in/pressreleases_rss.xml"}
+  - {name: nse_announcements, url: "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"}
+  - {name: nse_board_meetings, url: "https://nsearchives.nseindia.com/content/RSS/Board_Meetings.xml"}
+  - {name: sebi_news, url: "https://www.sebi.gov.in/sebirss.xml"}
+
+# ----------------------------------------------- 5) DERIVED TABLES (built from your downloaded data)
+derive:
+  symbol_changes: true
+  adjustment_factors: true           # splits + bonus -> price multipliers (needs sync_fundamentals corporate actions)
+  symbol_history: true               # first/last trading day per symbol -> delisted / suspended list
+  market_breadth: true               # advances / declines / 52-week highs & lows per day
+  fo_stats: true                     # PCR, max pain, total OI per underlying per day
+  ipo_lockins: true
+  index_changes: true
+  events_calendar: true              # events_calendar.csv (manual) + NSE holidays + results dates
+
+# v2.2 --------------------------------------------- topic headlines via Google News RSS (works when GDELT is blocked)
+topic_news:
+  oil_shipping_shock: 'Hormuz OR "Red Sea" OR Suez tanker attack OR blockade'
+  middle_east_war: 'Iran OR Israel OR Houthi war OR missile OR strike'
+  russia_ukraine: 'Russia Ukraine war OR sanctions'
+  india_pakistan_china: 'India Pakistan OR China border clash OR military'
+  oil_sanctions_opec: 'OPEC OR "oil sanctions" OR "production cut"'
+  fed_rbi_rates: '"Federal Reserve" OR "RBI" "repo rate" OR "rate cut" OR "rate hike"'
+  india_policy: 'India budget OR GST OR "PLI scheme" OR SEBI'

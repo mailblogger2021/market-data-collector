@@ -1,0 +1,14 @@
+smartapi-python
+pyotp
+logzero
+websocket-client
+python-dotenv
+pandas
+pyarrow
+requests
+pyyaml
+pip-system-certs
+xlrd
+pypdf
+openpyxl
+lxml

@@ -1,0 +1,26 @@
+# sync_1h.py - 1-hour bars. NSE chart first (no Angel calls), Angel ONE_HOUR as fallback.
+chart:
+  enabled: true
+  chunk_days: 90            # days per NSE chart request (raise if the probe shows longer windows work)
+  requests_per_sec: 1
+  stop_after_errors: 5      # NSE chart blocked -> switch to Angel after 5 failed requests
+
+cash:                       # stocks + indices
+  enabled: true
+  equity_universe: fno      # fno | all | [RELIANCE, TCS]
+  indices: all
+  floor_date: 2016-01-01
+  angel_history_start: 2016-10-01
+  angel_backfill: true      # use Angel for years older than NSE chart has
+  stop_after_empty_chunks: 3
+
+futures:                    # ALL live futures, every day (1 request each)
+  enabled: true
+  exchanges: [NFO, BFO, MCX, CDS]
+
+options:                    # ALL strikes + ALL expiries, each contract fetched once before it expires
+  enabled: true
+  exchanges: [NFO, BFO]
+  harvest_days: 7           # start harvesting this many days before expiry
+  max_contracts_per_run: 4000
+  topup_strikes_each_side: 20   # on expiry day, refresh the last days for strikes near ATM
