@@ -1,0 +1,130 @@
+name: Groww candles (NIFTY, BANKNIFTY, F&O stocks)
+
+# Downloads 1min/5min/15min/30min/1h/4h/1d/1w/1mo candles from Groww and stores them
+# as zips in the GitHub Release "groww-data" (one zip per interval, replaced each run).
+# Every run first restores the previous zips and only appends new candles, so the
+# intraday history keeps growing beyond the ~1 year Groww keeps.
+# No secrets are needed. Optional repo Variables (Settings > Secrets and variables >
+# Actions > Variables) override defaults for scheduled runs: GROWW_SYMBOLS,
+# GROWW_INTERVALS, GROWW_FORMAT, GROWW_WORKERS, GROWW_PAUSE, GROWW_RELEASE_TAG, GROWW_RUNNER_LABEL.
+
+on:
+  schedule:
+    - cron: "30 11 * * 1-5"     # 17:00 IST Mon-Fri, after market close
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "ALL | FNO | INDICES | comma list (e.g. NIFTY,BANKNIFTY,RELIANCE)"
+        default: "ALL"
+      intervals:
+        description: "all | comma list of 1min,5min,15min,30min,1h,4h,1d,1w,1mo"
+        default: "all"
+      start_date:
+        description: "start date YYYY-MM-DD"
+        default: "2000-01-01"
+      end_date:
+        description: "end date YYYY-MM-DD (blank = today IST)"
+        default: ""
+      incremental:
+        description: "only fetch candles after the last saved one"
+        type: boolean
+        default: true
+      output_format:
+        description: "file format"
+        type: choice
+        options: [csv, parquet]
+        default: csv
+      workers:
+        description: "parallel downloads"
+        default: "4"
+      pause:
+        description: "seconds between requests per worker"
+        default: "0.3"
+      upload_artifact:
+        description: "also upload the files as a workflow artifact (kept 7 days)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: groww-data
+  cancel-in-progress: false
+
+jobs:
+  download:
+    runs-on: ${{ vars.GROWW_RUNNER_LABEL || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    defaults:
+      run:
+        shell: bash
+    env:
+      SYMBOLS: ${{ inputs.symbols || vars.GROWW_SYMBOLS || 'ALL' }}
+      INTERVALS: ${{ inputs.intervals || vars.GROWW_INTERVALS || 'all' }}
+      START_DATE: ${{ inputs.start_date || '2000-01-01' }}
+      END_DATE: ${{ inputs.end_date || '' }}
+      INCREMENTAL: ${{ github.event_name == 'schedule' && 'true' || inputs.incremental }}
+      OUTPUT_FORMAT: ${{ inputs.output_format || vars.GROWW_FORMAT || 'csv' }}
+      WORKERS: ${{ inputs.workers || vars.GROWW_WORKERS || '4' }}
+      PAUSE: ${{ inputs.pause || vars.GROWW_PAUSE || '0.3' }}
+      OUTPUT_DIR: groww_data
+      RELEASE_TAG: ${{ vars.GROWW_RELEASE_TAG || 'groww-data' }}
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        if: runner.environment == 'github-hosted'
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: python -m pip install pandas requests pyarrow
+
+      - name: Restore previous data from release
+        id: restore
+        run: |
+          mkdir -p "$OUTPUT_DIR" restore
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            gh release download "$RELEASE_TAG" --pattern "groww_*.zip" --dir restore --clobber
+            for z in restore/*.zip; do
+              [ -e "$z" ] && python -m zipfile -e "$z" "$OUTPUT_DIR"
+            done
+          else
+            echo "No release '$RELEASE_TAG' yet - first run downloads full history."
+          fi
+
+      - name: Download candles
+        run: python groww_downloader.py
+
+      # Runs even if some downloads failed (files are written atomically), but never
+      # if the restore failed - that would replace the release with partial data.
+      - name: Pack one zip per interval
+        if: always() && steps.restore.outcome == 'success'
+        run: |
+          mkdir -p dist
+          cd "$OUTPUT_DIR"
+          for d in */; do
+            d="${d%/}"
+            python -m zipfile -c "../dist/groww_${d}.zip" "$d"
+          done
+          [ -f summary.csv ] && cp summary.csv ../dist/groww_summary.csv
+          ls -lh ../dist
+
+      - name: Upload to release
+        if: always() && steps.restore.outcome == 'success'
+        run: |
+          ls dist/*.zip > /dev/null 2>&1 || { echo "Nothing to upload"; exit 0; }
+          gh release view "$RELEASE_TAG" > /dev/null 2>&1 || \
+            gh release create "$RELEASE_TAG" --title "Groww candle data" \
+              --notes "Candles from Groww: one zip per interval (<interval>/<SYMBOL>.csv). Updated by the Groww workflow."
+          gh release upload "$RELEASE_TAG" dist/* --clobber
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload_artifact
+        with:
+          name: groww-data-${{ github.run_id }}
+          path: dist/
+          retention-days: 7
